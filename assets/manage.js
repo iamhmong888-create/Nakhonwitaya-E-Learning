@@ -33,13 +33,14 @@ function loginView(tab) {
     <div class="pwbox"><input type="text" id="pin" class="pin-hide" placeholder="คลิกที่นี่แล้วพิมพ์รหัสผ่าน" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button id="eye" type="button" class="eye" title="แสดงรหัสผ่าน" aria-label="แสดงรหัสผ่าน">${EYE_OPEN}</button></div>
     <div class="btns"><button class="btn" id="go" style="width:100%;justify-content:center">เข้าสู่ระบบ</button></div>
     <div id="pinMsg"></div>
-    ${tab === 'admin' && window.ADMIN_PIN === '1234' ? '<div class="note small">รหัสผู้ดูแลระบบเริ่มต้นคือ 1234 — เปลี่ยนได้ในไฟล์ config.js</div>' : ''}</div></div>`;
+    ${tab === 'admin' && !window.ADMIN_PIN_HASH && window.ADMIN_PIN === '1234' ? '<div class="note small">รหัสผู้ดูแลระบบเริ่มต้นคือ 1234 — เปลี่ยนได้ในไฟล์ config.js</div>' : ''}</div></div>`;
   $$('[data-tab]').forEach(b => b.onclick = () => loginView(b.dataset.tab));
   const bad = msg => { $('#pinMsg').innerHTML = `<div class="note small" style="border-color:var(--bad)">${msg}</div>`; $('#pin').select(); };
   const ok = async () => {
     const v = $('#pin').value;
     if (tab === 'admin') {
-      if (v === String(window.ADMIN_PIN) || pinNorm(v) === pinNorm(window.ADMIN_PIN)) { USER = { role: 'admin' }; saveSession(USER); shell(); }
+      const okPin = window.ADMIN_PIN_HASH ? (await hashPin(v)) === window.ADMIN_PIN_HASH : window.ADMIN_PIN != null && (v === String(window.ADMIN_PIN) || pinNorm(v) === pinNorm(window.ADMIN_PIN));
+      if (okPin) { USER = { role: 'admin' }; saveSession(USER); shell(); }
       else bad('รหัสไม่ถูกต้อง — กดรูปตาในช่องเพื่อดูสิ่งที่พิมพ์ และตรวจสอบรหัสในไฟล์ config.js');
     } else {
       const t = D.teachers.find(x => x.id === $('#tSel')?.value); if (!t) return;
