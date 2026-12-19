@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้องเรียนออนไลน์ | หน้าผู้เรียน</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" id="menuBtn">☰</button>
+  <div class="logo"><img src="assets/logo.png" alt="ตราโรงเรียนนครวิทยาคม"></div>
+  <div><h1>ห้องเรียนออนไลน์</h1><small id="schoolName">แพลตฟอร์มการเรียนรู้</small></div>
+  <div class="sp"></div>
+  <div class="userchip" id="userChip" hidden></div>
+  <button class="btn o s" id="logoutBtn" hidden>ออกจากระบบ</button>
+</header>
+<div id="app"></div>
+<div class="foot">สร้างสรรค์ โดย นายวนศาสตร์ วัฒนาสกุลลี · <a href="admin.html">หน้าผู้สอน</a></div>
+
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script>
+let ME = null, D = null, PAGE = 'home', ARG = null;
+const NAV = [
+  ['home', '1', '👤 ข้อมูลของฉัน'],
+  ['lessons', '2', '📚 บทเรียน'],
+  ['scores', '3', '📊 คะแนนและการส่งงาน'],
+  ['exams', '4', '📝 ผลสอบกลาง/ปลายภาค'],
+  ['remedial', '5', '📖 คู่มือสอบแก้ตัว'],
+  ['extra', '6', '🎯 กิจกรรมเสริมการเรียนรู้'],
+  ['survey', '7', '💬 ประเมินความพึงพอใจ']
+];
+
+(async function start() {
+  await DB.init();
+  D = await loadAll();
+  $('#schoolName').textContent = D.settings.school + ' · ภาคเรียนที่ ' + D.settings.term + '/' + D.settings.year;
+  const sid = lsGet('cp_me');
+  ME = sid && D.students.find(s => s.id === sid);
+  ME ? shell() : loginView();
+})();
+
+function loginView() {
+  $('#userChip').hidden = $('#logoutBtn').hidden = true;
+  const grades = gradesOf(D.students);
+  $('#app').innerHTML = `<div class="login"><div class="card">
+    <div class="hero-ic"><img src="assets/logo.png" alt="ตราโรงเรียนนครวิทยาคม"></div><h2 class="center" style="margin:0 0 4px;color:var(--or-dd)">เข้าสู่ห้องเรียน</h2>
+    <p class="center muted" style="margin:0 0 10px">เลือกชั้น แล้วเลือกชื่อของตนเอง</p>
+    <label>ชั้น</label><select id="lgGrade"><option value="">— เลือกชั้น —</option>${grades.map(g => `<option>${esc(g)}</option>`).join('')}</select>
+    <label>ชื่อ – เลขที่</label><select id="lgStu" disabled><option>— เลือกชั้นก่อน —</option></select>
+    <label>ยืนยันเลขที่ของตนเอง</label><input type="number" id="lgNo" placeholder="พิมพ์เลขที่">
+    <div class="btns"><button class="btn" id="lgGo" style="width:100%;justify-content:center">เข้าเรียน</button></div>
+    ${grades.length ? '' : '<div class="note">ยังไม่มีรายชื่อนักเรียน ให้ครูเพิ่มรายชื่อในหน้าผู้สอนก่อน</div>'}
+  </div></div>`;
+  $('#lgGrade').onchange = e => {
+    const list = sortStudents(D.students.filter(s => s.grade === e.target.value));
+    $('#lgStu').disabled = !list.length;
+    $('#lgStu').innerHTML = list.map(s => `<option value="${s.id}">เลขที่ ${esc(s.no)} — ${esc(s.name)}</option>`).join('');
+  };
+  $('#lgGo').onclick = () => {
+    const s = D.students.find(x => x.id === $('#lgStu').value);
+    if (!s) return toast('กรุณาเลือกชื่อ');
+    if (String($('#lgNo').value).trim() !== String(s.no)) return toast('เลขที่ไม่ตรงกับรายชื่อที่เลือก');
+    ME = s; lsSet('cp_me', s.id); shell();
+  };
+}
+
+function shell() {
+  $('#userChip').hidden = $('#logoutBtn').hidden = false;
+  $('#userChip').textContent = `${ME.name} · ${ME.grade} · เลขที่ ${ME.no}`;
+  $('#logoutBtn').onclick = () => { lsSet('cp_me', null); ME = null; loginView(); };
+  $('#app').innerHTML = `<div class="layout"><aside class="side" id="side"><div class="grp">เมนูผู้เรียน</div>${NAV.map(n => `<button class="nav" data-p="${n[0]}"><span class="n">${n[1]}</span>${n[2]}</button>`).join('')}</aside><main id="main"></main></div>`;
+  $$('.nav').forEach(b => b.onclick = () => go(b.dataset.p));
+  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  go(PAGE);
+}
+async function go(p, arg) {
+  PAGE = p; ARG = arg; DB.refresh(); D = await loadAll();
+  $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  $('#side').classList.remove('open');
+  const m = $('#main'); m.innerHTML = ''; window.scrollTo(0, 0);
+  await VIEWS[p](m, arg);
+}
+const mySubjects = () => D.subjects.filter(s => s.grade === ME.grade);
+const myRes = lid => D.results.find(r => r.id === ME.id + '_' + lid) || { id: ME.id + '_' + lid, studentId: ME.id, lessonId: lid };
+
+const VIEWS = {
+  /* 1 ข้อมูลผู้เรียน */
+  async home(m) {
+    const subs = mySubjects();
+    const sums = subs.map(s => subjectSummary(s, ME.id, D));
+    const all = subs.flatMap(lessonsOf);
+    const done = all.filter(l => { const r = D.results.find(x => x.id === ME.id + '_' + l.id); return r && r.post != null; }).length;
+    m.innerHTML = `<div class="ptitle"><h2>สวัสดี ${esc(ME.name)} 你好！</h2></div>
+    <div class="card"><h2>ข้อมูลผู้เรียน</h2><div class="grid g3">
+      <div class="stat"><span>ชื่อ – สกุล</span><b style="font-size:20px">${esc(ME.name)}</b></div>
+      <div class="stat"><span>ชั้น</span><b>${esc(ME.grade)}</b></div>
+      <div class="stat"><span>เลขที่</span><b>${esc(ME.no)}</b></div></div></div>
+    <div class="grid g4">
+      <div class="stat"><span>รายวิชาที่เรียน</span><b>${subs.length}</b></div>
+      <div class="stat"><span>บทเรียนที่ทำแบบทดสอบหลังเรียนแล้ว</span><b>${done}/${all.length}</b></div>
+      <div class="stat"><span>คะแนนรวมปัจจุบัน (เฉลี่ย)</span><b>${r1(avg(sums.map(s => s.total)))}</b></div>
+      <div class="stat"><span>กิจกรรมเสริมที่ทำแล้ว</span><b>${D.actResults.filter(r => r.studentId === ME.id).length}</b></div></div>
+    <div class="card" style="margin-top:18px"><h2>ไปที่เมนู</h2><div class="grid g3">${NAV.slice(1).map(n => `<div class="tile" onclick="go('${n[0]}')"><div class="ic">${n[2].split(' ')[0]}</div><h4>${n[2].split(' ').slice(1).join(' ')}</h4></div>`).join('')}</div></div>`;
+  },
+
+  /* 2 บทเรียน */
+  async lessons(m, arg) {
+    const subs = mySubjects();
+    if (arg) return lessonView(m, arg);
+    m.innerHTML = `<div class="ptitle"><h2>📚 บทเรียน</h2></div>` + (subs.length ? subs.map(s => `<div class="card"><h2>${esc(s.name)} <span class="muted small">${esc(s.code || '')} · ภาค ${esc(s.term)}/${esc(s.year)} · ${esc(s.teacher || '')}</span></h2>
+      ${(s.units || []).map(u => `<details class="acc" open><summary>${esc(u.title)}</summary><div><div class="grid g3">${(u.lessons || []).map(l => {
+        const r = D.results.find(x => x.id === ME.id + '_' + l.id) || {};
+        const st = r.post != null ? '<span class="pill p-ok">เรียนแล้ว</span>' : r.pre != null ? '<span class="pill p-wait">กำลังเรียน</span>' : '<span class="pill p-bad">ยังไม่เริ่ม</span>';
+        return `<div class="tile" onclick="go('lessons','${s.id}|${l.id}')"><h4>${esc(l.title)}</h4><p>${esc(l.objective || '')}</p><div style="margin-top:8px">${st}</div></div>`; }).join('') || '<p class="muted">ยังไม่มีบทเรียน</p>'}</div></div></details>`).join('')}</div>`).join('') : '<div class="card"><p class="muted">ยังไม่มีรายวิชาสำหรับชั้นของคุณ</p></div>');
+  },
+
+  /* 3 คะแนน */
+  async scores(m, arg) {
+    const v = arg || 'lesson';
+    m.innerHTML = `<div class="ptitle"><h2>📊 ตารางสรุปคะแนนและการส่งงาน</h2></div><div class="card">
+      <div class="tabs">${[['lesson', 'รายบทเรียน'], ['unit', 'รายหน่วย + จิตพิสัย'], ['term', 'รายภาคเรียน'], ['year', 'รายปี']].map(t => `<button class="tab ${t[0] === v ? 'on' : ''}" onclick="go('scores','${t[0]}')">${t[1]}</button>`).join('')}</div>
+      ${studentScoreHTML(ME, D, v)}</div>`;
+  },
+
+  /* 4 สอบ */
+  async exams(m) {
+    m.innerHTML = `<div class="ptitle"><h2>📝 คะแนนผลสอบกลางภาคและปลายภาค</h2></div><div class="card">${studentScoreHTML(ME, D, 'exam')}<div class="note">หากคะแนนไม่ถูกต้อง กรุณาแจ้งครูประจำวิชา</div></div>`;
+  },
+
+  /* 5 คู่มือ */
+  async remedial(m) {
+    m.innerHTML = `<div class="ptitle"><h2>📖 คู่มือการสอบแก้ตัว แก้ศูนย์ แก้ ร</h2></div><div class="card"><div class="lesson-body">${esc(D.settings.remedial || DEFAULT_REMEDIAL)}</div></div>`;
+  },
+
+  /* 6 กิจกรรมเสริม */
+  async extra(m, arg) {
+    const acts = D.activities.filter(a => !a.grade || a.grade === ME.grade);
+    if (arg) {
+      const a = acts.find(x => x.id === arg); if (!a) return go('extra');
+      const rid = ME.id + '_' + a.id; const old = D.actResults.find(r => r.id === rid);
+      m.innerHTML = `<div class="ptitle"><button class="btn g s" onclick="go('extra')">← กลับ</button><h2>${esc(a.title)}</h2></div>
+        <div class="card"><div class="lesson-body zh">${esc(a.content)}</div>${videoEmbed(a.videoUrl)}${a.gameUrl ? `<p><a class="btn" target="_blank" rel="noopener" href="${esc(a.gameUrl)}">🎮 เล่นเกม</a></p>` : ''}</div>
+        <div class="card"><h2>แบบทดสอบกิจกรรม</h2><div id="qz"></div>${a.gameUrl ? `<h3>บันทึกคะแนนจากเกม</h3><div class="row"><div><label>คะแนนที่ได้จากเกม</label><input type="number" id="gs" value="${old?.game ?? ''}"></div><div style="flex:0"><button class="btn" id="gsave">บันทึก</button></div></div>` : ''}</div>`;
+      renderQuiz($('#qz'), a.quiz, { done: old && old.score != null ? old : null, allowRetry: true, onSubmit: async (score, total) => { await DB.put('actResults', { ...(old || {}), id: rid, studentId: ME.id, actId: a.id, score, total, at: Date.now() }); toast('บันทึกคะแนนแล้ว'); } });
+      if ($('#gsave')) $('#gsave').onclick = async () => { const cur = (await DB.get('actResults', rid)) || {}; await DB.put('actResults', { ...cur, id: rid, studentId: ME.id, actId: a.id, game: num($('#gs').value), at: Date.now() }); toast('บันทึกคะแนนเกมแล้ว'); };
+      return;
+    }
+    const mine = D.actResults.filter(r => r.studentId === ME.id);
+    m.innerHTML = `<div class="ptitle"><h2>🎯 กิจกรรมส่งเสริมการเรียนรู้นอกบทเรียน</h2></div>
+      <div class="card"><div class="grid g3">${acts.map(a => { const r = mine.find(x => x.actId === a.id); return `<div class="tile" onclick="go('extra','${a.id}')"><h4>${esc(a.title)}</h4><p>${r ? `ได้ ${r.score ?? '-'}/${r.total ?? '-'} คะแนน` : 'ยังไม่ได้ทำ'}</p></div>`; }).join('') || '<p class="muted">ยังไม่มีกิจกรรม</p>'}</div></div>
+      <div class="card"><h2>สรุปคะแนนกิจกรรมเสริม (แยกจากคะแนนบทเรียน)</h2><div class="tw"><table><tr><th class="l">กิจกรรม</th><th>แบบทดสอบ</th><th>คะแนนเกม</th><th>วันที่ทำ</th></tr>
+      ${acts.map(a => { const r = mine.find(x => x.actId === a.id); return `<tr><td class="l">${esc(a.title)}</td><td>${r && r.score != null ? r.score + '/' + r.total : '–'}</td><td>${r?.game ?? '–'}</td><td>${r ? thaiDate(r.at) : '–'}</td></tr>`; }).join('')}
+      </table></div><p class="small muted">ครูผู้สอนนำคะแนนส่วนนี้ไปพิจารณาประกอบการตัดสินผลการเรียนในแต่ละภาคเรียน</p></div>`;
+  },
+
+  /* 7 ประเมินความพึงพอใจ */
+  async survey(m) {
+    const subs = mySubjects();
+    m.innerHTML = `<div class="ptitle"><h2>💬 แบบประเมินความพึงพอใจต่อการจัดการเรียนการสอนรายวิชาภาษาจีน</h2></div><div class="card">
+      <label>รายวิชา</label><select id="svSub">${subs.map(s => `<option value="${s.id}">${esc(s.name)} (ภาค ${esc(s.term)}/${esc(s.year)})</option>`).join('')}</select>
+      <p class="small muted">5 = มากที่สุด · 4 = มาก · 3 = ปานกลาง · 2 = น้อย · 1 = น้อยที่สุด</p>
+      <div class="tw"><table class="likert"><tr><th class="l">รายการประเมิน</th>${[5, 4, 3, 2, 1].map(n => `<th>${n}</th>`).join('')}</tr>
+      ${SURVEY_ITEMS.map((it, i) => `${i === 0 || SURVEY_ITEMS[i - 1][0] !== it[0] ? `<tr><td class="l" colspan="6"><b>${it[0]}</b></td></tr>` : ''}<tr><td class="l">${i + 1}. ${it[1]}</td>${[5, 4, 3, 2, 1].map(n => `<td><input type="radio" name="sv${i}" value="${n}" style="accent-color:var(--or)"></td>`).join('')}</tr>`).join('')}</table></div>
+      <label>ข้อเสนอแนะ / ความคิดเห็นเพิ่มเติม</label><textarea id="svCm" placeholder="อยากให้ครูปรับปรุงหรือเพิ่มเติมอะไร"></textarea>
+      <div class="btns"><button class="btn" id="svGo">ส่งแบบประเมิน</button></div><div id="svMsg"></div></div>`;
+    const check = () => { const ex = D.surveys.find(x => x.id === ME.id + '_' + $('#svSub').value); $('#svMsg').innerHTML = ex ? `<div class="note">คุณส่งแบบประเมินรายวิชานี้แล้วเมื่อ ${thaiDate(ex.updatedAt)} ส่งใหม่ได้ ระบบจะเก็บครั้งล่าสุด</div>` : ''; };
+    if (subs.length) { $('#svSub').onchange = check; check(); }
+    $('#svGo').onclick = async () => {
+      if (!subs.length) return;
+      const ans = SURVEY_ITEMS.map((_, i) => { const e = $(`input[name=sv${i}]:checked`); return e ? +e.value : null; });
+      if (ans.includes(null)) return toast('กรุณาตอบให้ครบทุกข้อ');
+      await DB.put('surveys', { id: ME.id + '_' + $('#svSub').value, studentId: ME.id, subjectId: $('#svSub').value, answers: ans, comment: $('#svCm').value.trim() });
+      toast('ขอบคุณสำหรับการประเมิน 谢谢！'); DB.refresh(); D = await loadAll(); check();
+    };
+  }
+};
+
+/* ---------- หน้าบทเรียน ---------- */
+async function lessonView(m, arg) {
+  const [sid, lid] = arg.split('|');
+  const sub = D.subjects.find(s => s.id === sid); const l = sub && lessonsOf(sub).find(x => x.id === lid);
+  if (!l) return go('lessons');
+  const r = myRes(l.id);
+  const save = async patch => { const cur = (await DB.get('results', r.id)) || r; await DB.put('results', { ...cur, ...patch, subjectId: sid }); toast('บันทึกแล้ว'); DB.refresh(); D = await loadAll(); };
+  const tabs = [['pre', '① ทดสอบก่อนเรียน'], ['content', '② เนื้อหา'], ['media', '③ สื่อวิดีโอ/เกม'], ['ex', '④ แบบฝึกหัด'], ['work', '⑤ ส่งผลงาน'], ['post', '⑥ ทดสอบหลังเรียน']];
+  m.innerHTML = `<div class="ptitle"><button class="btn g s" onclick="go('lessons')">← บทเรียนทั้งหมด</button><h2>${esc(l.title)}</h2></div>
+    <p class="muted" style="margin-top:-10px">${esc(sub.name)} · ${esc(l.unitTitle)}</p>
+    <div class="tabs" id="ltabs">${tabs.map((t, i) => `<button class="tab ${i ? '' : 'on'}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div class="card" id="lbox"></div>`;
+  const show = t => {
+    $$('#ltabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    const b = $('#lbox'); const cur = myRes(l.id);
+    if (t === 'pre') { b.innerHTML = `<h2>แบบทดสอบก่อนเรียน</h2><p class="small muted">ทำได้ครั้งเดียว เพื่อวัดความรู้เดิม (ไม่นำไปคิดคะแนนเก็บ)</p><div id="qz"></div>`; renderQuiz($('#qz'), l.pre, { done: cur.pre != null ? { score: cur.pre, total: (l.pre || []).length } : null, onSubmit: s => save({ pre: s }) }); }
+    if (t === 'content') b.innerHTML = `<h2>เนื้อหาบทเรียน</h2>${l.objective ? `<div class="note"><b>จุดประสงค์:</b> ${esc(l.objective)}</div>` : ''}<div class="lesson-body zh" style="font-size:18px">${esc(l.content || 'ยังไม่มีเนื้อหา')}</div>`;
+    if (t === 'media') b.innerHTML = `<h2>สื่อวิดีโอ / เกม</h2>${l.videoUrl ? videoEmbed(l.videoUrl) : '<p class="muted">ไม่มีวิดีโอ</p>'}${l.gameUrl ? `<p><a class="btn" href="${esc(l.gameUrl)}" target="_blank" rel="noopener">🎮 เปิดเกมทบทวนบทเรียน</a></p>` : ''}`;
+    if (t === 'ex') { b.innerHTML = `<h2>แบบฝึกหัด</h2><p class="small muted">ทำซ้ำได้ ระบบเก็บคะแนนครั้งล่าสุด</p><div id="qz"></div>`; renderQuiz($('#qz'), l.exercise, { done: cur.ex != null ? { score: cur.ex, total: (l.exercise || []).length } : null, allowRetry: true, onSubmit: s => save({ ex: s }) }); }
+    if (t === 'work') {
+      if (!num(l.workMax) && !l.assignment) { b.innerHTML = '<h2>ส่งผลงาน</h2><p class="muted">บทเรียนนี้ไม่มีงานให้ส่ง</p>'; return; }
+      const w = cur.work || {};
+      b.innerHTML = `<h2>ช่องส่งผลงาน</h2><div class="note"><b>ภาระงาน:</b> ${esc(l.assignment || '-')} (${num(l.workMax)} คะแนน)</div>
+        <label>ลิงก์ผลงาน (Google Drive / YouTube / Canva ฯลฯ — ตั้งค่าให้ทุกคนที่มีลิงก์ดูได้)</label><input type="url" id="wl" value="${esc(w.link || '')}" placeholder="https://">
+        <label>ข้อความถึงครู / คำตอบ</label><textarea id="wn">${esc(w.note || '')}</textarea>
+        <div class="btns"><button class="btn" id="wsend">📤 ส่งงาน</button></div>
+        ${w.at ? `<div class="note">ส่งล่าสุด ${thaiDate(w.at)} · ${cur.workScore != null ? `ครูให้คะแนนแล้ว <b>${cur.workScore}/${num(l.workMax)}</b>` : 'รอครูตรวจ'}</div>` : ''}`;
+      $('#wsend').onclick = async () => { const link = $('#wl').value.trim(), note = $('#wn').value.trim(); if (!link && !note) return toast('ใส่ลิงก์หรือข้อความก่อนส่ง'); await save({ work: { link, note, at: Date.now() } }); show('work'); };
+    }
+    if (t === 'post') { b.innerHTML = `<h2>แบบทดสอบหลังเรียน</h2><p class="small muted">ทำซ้ำได้ ระบบเก็บคะแนนครั้งล่าสุด${cur.pre != null ? ` · คะแนนก่อนเรียนของคุณ ${cur.pre}/${(l.pre || []).length}` : ''}</p><div id="qz"></div>`; renderQuiz($('#qz'), l.post, { done: cur.post != null ? { score: cur.post, total: (l.post || []).length } : null, allowRetry: true, onSubmit: s => save({ post: s }) }); }
+  };
+  $$('#ltabs .tab').forEach(b => b.onclick = () => show(b.dataset.t));
+  show(r.pre == null && (l.pre || []).length ? 'pre' : 'content');
+}
+</script>
+</body>
+</html>
