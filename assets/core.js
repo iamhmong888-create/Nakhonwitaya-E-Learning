@@ -16,7 +16,7 @@ function toast(msg) {
 }
 
 /* ---------- ฐานข้อมูล (localStorage หรือ Firebase Firestore) ---------- */
-const COLS = ['settings', 'subjects', 'students', 'results', 'affective', 'exams', 'activities', 'actResults', 'surveys', 'plans', 'unitNotes', 'reports'];
+const COLS = ['settings', 'subjects', 'students', 'results', 'affective', 'exams', 'activities', 'actResults', 'surveys', 'plans', 'unitNotes', 'reports', 'classes', 'terms', 'teachers'];
 const DB = {
   mode: 'local', fs: null, cache: {},
   async init() {
@@ -50,6 +50,14 @@ const DB = {
     if (this.mode === 'firebase') await this.fs.collection(col).doc(obj.id).set(JSON.parse(JSON.stringify(obj)));
     else { const all = lsGet('cp_' + col) || {}; all[obj.id] = obj; lsSet('cp_' + col, all); }
     delete this.cache[col]; return obj;
+  },
+  async putMany(col, arr) {
+    if (!arr.length) return;
+    arr.forEach(o => { if (!o.id) o.id = uid(col.slice(0, 3)); o.updatedAt = Date.now(); });
+    if (this.mode === 'firebase') {
+      for (let i = 0; i < arr.length; i += 400) { const b = this.fs.batch(); arr.slice(i, i + 400).forEach(o => b.set(this.fs.collection(col).doc(o.id), JSON.parse(JSON.stringify(o)))); await b.commit(); }
+    } else { const all = lsGet('cp_' + col) || {}; arr.forEach(o => all[o.id] = o); lsSet('cp_' + col, all); }
+    delete this.cache[col];
   },
   async remove(col, id) {
     if (this.mode === 'firebase') await this.fs.collection(col).doc(id).delete();

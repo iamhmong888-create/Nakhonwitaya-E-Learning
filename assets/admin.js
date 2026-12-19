@@ -1,30 +1,33 @@
 /* ===== หน้าผู้สอน (admin) ===== */
 let D = null, SUB = null, PAGE = 'dash', ARG = null;
-const NAV = [
-  ['จัดการรายวิชา', [
-    ['dash', '★', '🏠 ภาพรวม / ตั้งค่า'],
-    ['structure', '1', '🗂 โครงสร้างรายวิชา'],
-    ['plans', '2', '📘 แผนการสอน'],
-    ['notes', '3', '📝 สรุปการสอน · KPI · บันทึกหลังสอน'],
-    ['students', '4', '👥 รายชื่อนักเรียน'],
-    ['content', '5', '📚 เนื้อหาบทเรียน · สื่อ · แบบทดสอบ'],
-    ['scores', '6', '📊 คะแนน · การส่งงาน · จิตพิสัย'],
-    ['exams', '7', '🧾 คะแนนสอบกลาง/ปลายภาค'],
-    ['remedial', '8', '📖 คู่มือสอบแก้ตัว'],
-    ['extra', '9', '🎯 กิจกรรมเสริมการเรียนรู้'],
-    ['survey', '10', '💬 ผลประเมินความพึงพอใจ'],
-    ['analysis', '11', '📈 วิเคราะห์ภาพรวม']
-  ]],
-  ['รายงาน (พิมพ์/บันทึก PDF ได้)', REPORT_DEFS.map((r, i) => ['rep_' + r.key, String(12 + i), r.icon + ' ' + r.short])]
-];
-const NAV_FLAT = NAV.flatMap(g => g[1]);
+function buildNav() {
+  return [
+    ...(isAdmin() ? [['ผู้ดูแลระบบ', [['teachers', '👤', '👩‍🏫 ครูผู้สอน'], ['terms', '📅', '📅 ปีการศึกษา / ภาคเรียน']]]] : []),
+    ['จัดการรายวิชา', [
+      ['dash', '★', '🏠 ภาพรวม' + (isAdmin() ? ' / ตั้งค่า' : '')],
+      ['structure', '1', '🗂 โครงสร้างรายวิชา'],
+      ['plans', '2', '📘 แผนการสอน'],
+      ['notes', '3', '📝 สรุปการสอน · KPI · บันทึกหลังสอน'],
+      ['students', '4', '👥 ชั้นเรียนและรายชื่อนักเรียน'],
+      ['content', '5', '📚 เนื้อหาบทเรียน · สื่อ · แบบทดสอบ'],
+      ['scores', '6', '📊 คะแนน · การส่งงาน · จิตพิสัย'],
+      ['exams', '7', '🧾 คะแนนสอบกลาง/ปลายภาค'],
+      ['remedial', '8', '📖 คู่มือสอบแก้ตัว'],
+      ['extra', '9', '🎯 กิจกรรมเสริมการเรียนรู้'],
+      ['survey', '10', '💬 ผลประเมินความพึงพอใจ'],
+      ['analysis', '11', '📈 วิเคราะห์ภาพรวม']
+    ]],
+    ['รายงาน (Word / PDF)', REPORT_DEFS.map((r, i) => ['rep_' + r.key, String(12 + i), r.icon + ' ' + r.short])]
+  ];
+}
 
-(async function start() {
+addEventListener('DOMContentLoaded', async function start() {
   await DB.init();
   D = await loadAll();
   $('#schoolName').textContent = D.settings.school + ' · ภาคเรียนที่ ' + D.settings.term + '/' + D.settings.year + (DB.mode === 'local' ? ' · โหมดทดลอง (เก็บในเครื่อง)' : ' · เชื่อมต่อ Firebase');
-  sessionStorage.getItem('cp_admin') === '1' ? shell() : loginView();
-})();
+  const u = readSession();
+  if (u && (u.role === 'admin' || D.teachers.some(t => t.id === u.id))) { USER = u; shell(); } else loginView();
+});
 
 /* แปลงตัวอักษรที่พิมพ์ขณะแป้นเป็นภาษาไทย (เกษมณี) และเลขไทย ให้เป็นแป้นภาษาอังกฤษ */
 const TH_KEYS = { 'ๅ': '1', '/': '2', '-': '3', 'ภ': '4', 'ถ': '5', 'ุ': '6', 'ึ': '7', 'ค': '8', 'ต': '9', 'จ': '0', 'ข': '-', 'ช': '=',
@@ -35,32 +38,10 @@ const pinNorm = v => [...String(v ?? '').trim()].map(c => '๐๑๒๓๔๕๖
 
 const EYE_OPEN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
-function loginView() {
-  $('#app').innerHTML = `<div class="login"><div class="card"><div class="hero-ic"><img src="assets/logo.png" alt="ตราโรงเรียนนครวิทยาคม"></div>
-    <h2 class="center" style="margin:0 0 6px;color:var(--or-dd)">เข้าสู่ระบบผู้สอน</h2>
-    <label for="pin">รหัสผ่านผู้สอน</label>
-    <div class="pwbox"><input type="text" id="pin" class="pin-hide" placeholder="คลิกที่นี่แล้วพิมพ์รหัสผ่าน" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button id="eye" type="button" class="eye" title="แสดงรหัสผ่าน" aria-label="แสดงรหัสผ่าน">${EYE_OPEN}</button></div>
-    <div class="btns"><button class="btn" id="go" style="width:100%;justify-content:center">เข้าสู่ระบบ</button></div>
-    <div id="pinMsg"></div>
-    ${window.ADMIN_PIN === '1234' ? '<div class="note small">รหัสเริ่มต้นคือ 1234 — เปลี่ยนได้ในไฟล์ config.js</div>' : ''}</div></div>`;
-  const ok = () => {
-    const v = $('#pin').value;
-    if (v === String(window.ADMIN_PIN) || pinNorm(v) === pinNorm(window.ADMIN_PIN)) {
-      try { sessionStorage.setItem('cp_admin', '1'); } catch (e) { }
-      shell();
-    } else {
-      $('#pinMsg').innerHTML = '<div class="note small" style="border-color:var(--bad)">รหัสไม่ถูกต้อง — กดรูปตาในช่องเพื่อดูสิ่งที่พิมพ์ และตรวจสอบรหัสในไฟล์ config.js</div>';
-      $('#pin').select();
-    }
-  };
-  $('#eye').onclick = () => { const i = $('#pin'), b = $('#eye'); const show = i.classList.toggle('pin-hide') === false;
-    b.innerHTML = show ? EYE_OFF : EYE_OPEN; b.title = b.ariaLabel = show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'; i.focus(); };
-  setTimeout(() => $('#pin') && $('#pin').focus(), 100);
-  $('#go').onclick = ok; $('#pin').onkeydown = e => { if (e.key === 'Enter') ok(); };
-}
-
 function shell() {
-  $('#logoutBtn').hidden = $('#subPick').hidden = false;
+  $('#logoutBtn').hidden = $('#subPick').hidden = $('#userChip').hidden = false;
+  $('#userChip').textContent = isAdmin() ? '🛡 ผู้ดูแลระบบ' : '👩‍🏫 ' + (myTeacher()?.name || '');
+  const NAV = buildNav();
   $('#logoutBtn').onclick = () => { sessionStorage.removeItem('cp_admin'); location.reload(); };
   $('#app').innerHTML = `<div class="layout"><aside class="side" id="side">${NAV.map(g => `<div class="grp">${g[0]}</div>` + g[1].map(n => `<button class="nav" data-p="${n[0]}"><span class="n">${n[1]}</span>${n[2]}</button>`).join('')).join('')}</aside><main id="main"></main></div>`;
   $$('.nav').forEach(b => b.onclick = () => go(b.dataset.p));
@@ -70,21 +51,25 @@ function shell() {
 }
 function fillSubPick() {
   const id = lsGet('cp_adm_sub');
-  SUB = D.subjects.find(s => s.id === id) || D.subjects[0] || null;
-  $('#subPick').innerHTML = D.subjects.length ? D.subjects.map(s => `<option value="${s.id}" ${SUB && s.id === SUB.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.grade)} · ภาค ${esc(s.term)}/${esc(s.year)}</option>`).join('') : '<option>— ยังไม่มีรายวิชา —</option>';
+  const cur = termKey(D.settings.year, D.settings.term);
+  const subs = [...visibleSubjects()].sort((a, b) => (termKey(b.year, b.term) === cur) - (termKey(a.year, a.term) === cur) || String(b.year).localeCompare(String(a.year)) || String(a.term).localeCompare(String(b.term)) || levelOrder(a.grade) - levelOrder(b.grade));
+  SUB = subs.find(s => s.id === id) || subs[0] || null;
+  $('#subPick').innerHTML = subs.length ? subs.map(s => `<option value="${s.id}" ${SUB && s.id === SUB.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.grade)} · ภาค ${esc(s.term)}/${esc(s.year)}</option>`).join('') : '<option>— ยังไม่มีรายวิชา —</option>';
 }
 async function go(p, arg) {
   PAGE = p; ARG = arg; DB.refresh(); D = await loadAll(); fillSubPick();
   $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#side')?.classList.remove('open');
   const m = $('#main'); m.innerHTML = '<p class="muted">กำลังโหลด…</p>'; window.scrollTo(0, 0);
-  const needSub = !['dash', 'students', 'remedial', 'structure'].includes(p);
+  if (['teachers', 'terms'].includes(p) && !isAdmin()) return go('dash');
+  const needSub = !['dash', 'students', 'remedial', 'structure', 'teachers', 'terms'].includes(p);
   if (needSub && !SUB) { m.innerHTML = '<div class="card"><h2>ยังไม่มีรายวิชา</h2><p>เริ่มจากสร้างรายวิชาในเมนู “โครงสร้างรายวิชา”</p><button class="btn" onclick="go(\'structure\',\'new\')">+ สร้างรายวิชา</button></div>'; return; }
   if (p.startsWith('rep_')) return reportView(m, p.slice(4));
   await V[p](m, arg);
 }
 const cls = sub => sortStudents(D.students.filter(s => s.grade === sub.grade));
 const title = (t, extra = '') => `<div class="ptitle"><h2>${t}</h2><div class="sp"></div>${extra}</div>`;
+const teacherName = () => isAdmin() ? '' : (myTeacher()?.name || '');
 const subHead = () => `<p class="muted" style="margin:-10px 0 14px">${esc(SUB.name)} · ${esc(SUB.code || '')} · ชั้น ${esc(SUB.grade)} · ภาคเรียนที่ ${esc(SUB.term)}/${esc(SUB.year)} · ${esc(SUB.teacher || '')}</p>`;
 async function saveSub() { await DB.put('subjects', SUB); toast('บันทึกแล้ว'); }
 
@@ -116,36 +101,50 @@ function classSummary(sub) {
 const V = {
   /* ===== ภาพรวม / ตั้งค่า ===== */
   async dash(m) {
-    const st = D.settings;
-    m.innerHTML = title('🏠 ภาพรวมและการตั้งค่า') + `
-    <div class="grid g4"><div class="stat"><span>รายวิชาทั้งหมด</span><b>${D.subjects.length}</b></div><div class="stat"><span>นักเรียนทั้งหมด</span><b>${D.students.length}</b></div>
-    <div class="stat"><span>กิจกรรมเสริม</span><b>${D.activities.length}</b></div><div class="stat"><span>งานรอตรวจ</span><b>${D.results.filter(r => r.work && r.work.at && r.workScore == null).length}</b></div></div>
-    <div class="card" style="margin-top:18px"><h2>รายวิชาของครูแต่ละคน</h2><div class="tw"><table><tr><th class="l">รายวิชา</th><th>รหัส</th><th>ชั้น</th><th>ภาค/ปี</th><th class="l">ครูผู้สอน</th><th>หน่วย/บท</th><th></th></tr>
-    ${D.subjects.map(s => `<tr><td class="l">${esc(s.name)}</td><td>${esc(s.code || '')}</td><td>${esc(s.grade)}</td><td>${esc(s.term)}/${esc(s.year)}</td><td class="l">${esc(s.teacher || '')}</td><td>${(s.units || []).length}/${lessonsOf(s).length}</td><td><button class="btn s o" onclick="lsSet('cp_adm_sub','${s.id}');go('structure')">แก้ไข</button></td></tr>`).join('')}</table></div>
+    const st = D.settings; const subs = visibleSubjects(); const me = myTeacher();
+    const gradesMine = new Set(subs.map(s => s.grade));
+    m.innerHTML = title(isAdmin() ? '🏠 ภาพรวมและการตั้งค่า' : `🏠 สวัสดี ${esc(me?.name || '')}`) + `
+    <div class="grid g4"><div class="stat"><span>${isAdmin() ? 'รายวิชาทั้งหมด' : 'รายวิชาของฉัน'}</span><b>${subs.length}</b></div>
+    <div class="stat"><span>${isAdmin() ? 'ครูผู้สอน' : 'ชั้นที่สอน'}</span><b>${isAdmin() ? D.teachers.length : gradesMine.size}</b></div>
+    <div class="stat"><span>นักเรียน${isAdmin() ? 'ทั้งหมด' : 'ที่สอน'}</span><b>${isAdmin() ? D.students.length : D.students.filter(x => gradesMine.has(x.grade)).length}</b></div>
+    <div class="stat"><span>งานรอตรวจ</span><b>${D.results.filter(r => r.work && r.work.at && r.workScore == null && subs.some(x => x.id === r.subjectId)).length}</b></div></div>
+    <div class="card" style="margin-top:18px"><h2>${isAdmin() ? 'รายวิชาของครูแต่ละคน' : 'รายวิชาของฉัน'}</h2><div class="tw"><table><tr><th class="l">รายวิชา</th><th>รหัส</th><th>ชั้น</th><th>ภาค/ปี</th>${isAdmin() ? '<th class="l">ครูผู้สอน</th>' : ''}<th>หน่วย/บท</th><th></th></tr>
+    ${subs.map(s => `<tr><td class="l">${esc(s.name)}</td><td>${esc(s.code || '')}</td><td>${esc(s.grade)}</td><td>${esc(s.term)}/${esc(s.year)}</td>${isAdmin() ? `<td class="l">${esc(s.teacher || '')}${s.teacherId ? '' : ' <span class="pill p-wait">ยังไม่กำหนดครู</span>'}</td>` : ''}<td>${(s.units || []).length}/${lessonsOf(s).length}</td><td><button class="btn s o" onclick="lsSet('cp_adm_sub','${s.id}');go('structure')">แก้ไข</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">ยังไม่มีรายวิชา</td></tr>`}</table></div>
     <div class="btns"><button class="btn" onclick="go('structure','new')">+ เพิ่มหน้ารายวิชาใหม่</button></div></div>
-    <div class="card"><h2>ตั้งค่าทั่วไป</h2><div class="row"><div><label>ชื่อสถานศึกษา</label><input type="text" id="sSchool" value="${esc(st.school)}"></div><div><label>ปีการศึกษาปัจจุบัน</label><input type="text" id="sYear" value="${esc(st.year)}"></div><div><label>ภาคเรียนปัจจุบัน</label><input type="text" id="sTerm" value="${esc(st.term)}"></div></div>
+    ${isAdmin() ? `<div class="card"><h2>ตั้งค่าทั่วไป</h2><div class="row"><div><label>ชื่อสถานศึกษา</label><input type="text" id="sSchool" value="${esc(st.school)}"></div><div><label>ภาคเรียนปัจจุบัน</label><input type="text" value="ภาคเรียนที่ ${esc(st.term)}/${esc(st.year)}" disabled></div><div style="flex:0"><button class="btn o" onclick="go('terms')">📅 จัดการปีการศึกษา</button></div></div>
     <div class="row"><div><label>ผู้บริหาร (ลงนามรายงาน)</label><input type="text" id="sDir" value="${esc(st.director || '')}"></div><div><label>ตำแหน่งผู้บริหาร</label><input type="text" id="sDirPos" value="${esc(st.directorPos || 'ผู้อำนวยการ')}"></div></div>
     <div class="btns"><button class="btn" id="sSave">บันทึกการตั้งค่า</button></div></div>
     <div class="card"><h2>สำรอง / กู้คืนข้อมูล</h2><p class="small muted">ข้อมูลขณะนี้เก็บแบบ: <b>${DB.mode === 'local' ? 'ในเบราว์เซอร์เครื่องนี้ (โหมดทดลอง)' : 'Firebase Firestore (ออนไลน์)'}</b> — ควรสำรองไฟล์เป็นระยะ</p>
-    <div class="btns"><button class="btn o" id="bk">⬇ ดาวน์โหลดไฟล์สำรอง (.json)</button><label class="btn o" style="margin:0">⬆ นำเข้าไฟล์สำรอง<input type="file" id="rs" accept=".json" hidden></label></div></div>`;
-    $('#sSave').onclick = async () => { await DB.put('settings', { ...st, id: 'main', school: $('#sSchool').value, year: $('#sYear').value, term: $('#sTerm').value, director: $('#sDir').value, directorPos: $('#sDirPos').value }); toast('บันทึกแล้ว'); go('dash'); };
-    $('#bk').onclick = async () => { const o = {}; for (const c of COLS) o[c] = await DB.list(c); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'backup-chinese-platform-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); };
-    $('#rs').onchange = async e => { const f = e.target.files[0]; if (!f || !confirm('นำเข้าข้อมูลจากไฟล์นี้? ข้อมูลที่ id ซ้ำจะถูกแทนที่')) return; const o = JSON.parse(await f.text()); for (const c of COLS) for (const x of (o[c] || [])) await DB.put(c, x); toast('นำเข้าเรียบร้อย'); go('dash'); };
+    <div class="btns"><button class="btn o" id="bk">⬇ ดาวน์โหลดไฟล์สำรอง (.json)</button><label class="btn o" style="margin:0">⬆ นำเข้าไฟล์สำรอง<input type="file" id="rs" accept=".json" hidden></label></div></div>`
+    : `<div class="card"><h2>เปลี่ยนรหัสผ่านของฉัน</h2><div class="row"><div><label>รหัสผ่านเดิม</label><input type="text" class="pin-hide" id="op"></div><div><label>รหัสผ่านใหม่ (อย่างน้อย 4 ตัว)</label><input type="text" class="pin-hide" id="np"></div><div style="flex:0"><button class="btn" id="cp">เปลี่ยนรหัส</button></div></div></div>`}`;
+    if (isAdmin()) {
+      $('#sSave').onclick = async () => { await DB.put('settings', { ...st, id: 'main', school: $('#sSchool').value, director: $('#sDir').value, directorPos: $('#sDirPos').value }); toast('บันทึกแล้ว'); go('dash'); };
+      $('#bk').onclick = async () => { const o = {}; for (const c of COLS) o[c] = await DB.list(c); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'backup-online-classroom-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); };
+      $('#rs').onchange = async e => { const f = e.target.files[0]; if (!f || !confirm('นำเข้าข้อมูลจากไฟล์นี้? ข้อมูลที่ id ซ้ำจะถูกแทนที่')) return; const o = JSON.parse(await f.text()); for (const c of COLS) if (o[c]) await DB.putMany(c, o[c]); toast('นำเข้าเรียบร้อย'); go('dash'); };
+    } else {
+      $('#cp').onclick = async () => {
+        if (me.pinHash !== await hashPin($('#op').value)) return toast('รหัสผ่านเดิมไม่ถูกต้อง');
+        if (pinNorm($('#np').value).length < 4) return toast('รหัสผ่านใหม่อย่างน้อย 4 ตัว');
+        await DB.put('teachers', { ...me, pinHash: await hashPin($('#np').value) }); toast('เปลี่ยนรหัสผ่านแล้ว'); $('#op').value = $('#np').value = '';
+      };
+    }
   },
 
   /* ===== 1 โครงสร้างรายวิชา ===== */
   async structure(m, arg) {
-    if (arg === 'new') { SUB = { id: uid('sub'), name: 'ภาษาจีน', code: '', grade: '', teacher: '', term: D.settings.term, year: D.settings.year, credit: '1.0', hours: '40', desc: '', standards: '', wCollect: 60, wMid: 20, wFinal: 20, maxMid: 20, maxFinal: 20, affMax: 10, units: [] }; }
+    if (arg === 'new') { SUB = { id: uid('sub'), name: 'ภาษาจีน', code: '', grade: '', teacherId: isAdmin() ? '' : USER.id, teacher: teacherName(), term: D.settings.term, year: D.settings.year, credit: '1.0', hours: '40', desc: '', standards: '', wCollect: 60, wMid: 20, wFinal: 20, maxMid: 20, maxFinal: 20, affMax: 10, units: [] }; }
     if (!SUB) return V.structure(m, 'new');
     const S = JSON.parse(JSON.stringify(SUB));
-    const grades = gradesOf(D.students);
-    const f = (k, lab, t = 'text') => `<div><label>${lab}</label><input type="${t}" data-k="${k}" value="${esc(S[k] ?? '')}" ${k === 'grade' ? 'list="gl"' : ''}></div>`;
+    const grades = classNames(); const terms = termList();
+    const f = (k, lab, t = 'text') => `<div><label>${lab}</label><input type="${t}" data-k="${k}" value="${esc(S[k] ?? '')}"></div>`;
+    const sel = (id, lab, opts, cur) => `<div><label>${lab}</label><select id="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
     const draw = () => {
       m.innerHTML = title('🗂 โครงสร้างรายวิชา', `<button class="btn o s" id="prt">🖨 พิมพ์โครงสร้าง</button>`) + `
       <div class="card"><h2>ข้อมูลรายวิชา ${arg === 'new' ? '<span class="badge">ใหม่</span>' : ''}</h2>
-      <datalist id="gl">${grades.map(g => `<option>${esc(g)}</option>`).join('')}</datalist>
-      <div class="row">${f('name', 'ชื่อรายวิชา')}${f('code', 'รหัสวิชา')}${f('grade', 'ชั้น/ห้อง (ต้องตรงกับชั้นของนักเรียน เช่น ม.1/1)')}</div>
-      <div class="row">${f('teacher', 'ครูผู้สอน')}${f('term', 'ภาคเรียน')}${f('year', 'ปีการศึกษา')}${f('credit', 'หน่วยกิต')}${f('hours', 'เวลาเรียน (ชม.)')}</div>
+      <div class="row">${f('name', 'ชื่อรายวิชา')}${f('code', 'รหัสวิชา')}${sel('sGrade', 'ชั้น/ห้องที่สอน', [['', '— เลือกชั้น —'], ...grades.map(g => [g, g])], S.grade)}</div>
+      <div class="row">${isAdmin() ? sel('sTeacher', 'ครูผู้สอน', [['', '— ยังไม่กำหนด —'], ...D.teachers.map(t => [t.id, t.name])], S.teacherId || '') : `<div><label>ครูผู้สอน</label><input type="text" value="${esc(S.teacher)}" disabled></div>`}
+      ${sel('sTerm', 'ภาคเรียน / ปีการศึกษา', terms.map(t => [t.id, termLabel(t)]), termKey(S.year, S.term))}${f('credit', 'หน่วยกิต')}${f('hours', 'เวลาเรียน (ชม.)')}</div>
+      ${grades.length ? '' : '<div class="note small">ยังไม่มีชั้นเรียน — เพิ่มได้ที่เมนู “ชั้นเรียนและรายชื่อนักเรียน”</div>'}
       <label>คำอธิบายรายวิชา</label><textarea data-k="desc">${esc(S.desc || '')}</textarea>
       <label>มาตรฐานการเรียนรู้ / ตัวชี้วัด / ผลการเรียนรู้</label><textarea data-k="standards">${esc(S.standards || '')}</textarea>
       <h3>สัดส่วนคะแนน</h3><div class="row">${f('wCollect', 'คะแนนเก็บ (%)', 'number')}${f('wMid', 'กลางภาค (%)', 'number')}${f('wFinal', 'ปลายภาค (%)', 'number')}${f('maxMid', 'คะแนนเต็มสอบกลางภาค', 'number')}${f('maxFinal', 'คะแนนเต็มสอบปลายภาค', 'number')}${f('affMax', 'จิตพิสัยเต็ม/หน่วย', 'number')}</div></div>
@@ -159,6 +158,9 @@ const V = {
       <div class="btns"><button class="btn o" id="au">+ เพิ่มหน่วยการเรียนรู้</button></div></div>
       <div class="btns" style="position:sticky;bottom:10px"><button class="btn" id="sv">💾 บันทึกโครงสร้างรายวิชา</button>${arg !== 'new' ? '<button class="btn red" id="del">ลบรายวิชานี้</button>' : ''}<button class="btn o" onclick="go('structure','new')">+ สร้างรายวิชาใหม่</button></div>`;
       $$('[data-k]', m).forEach(e => e.oninput = () => S[e.dataset.k] = e.value);
+      $('#sGrade').onchange = e => S.grade = e.target.value;
+      $('#sTerm').onchange = e => { const t = terms.find(x => x.id === e.target.value); S.year = t.year; S.term = t.term; };
+      if ($('#sTeacher')) $('#sTeacher').onchange = e => { const t = D.teachers.find(x => x.id === e.target.value); S.teacherId = t ? t.id : ''; S.teacher = t ? t.name : ''; };
       $$('[data-u][data-f]', m).forEach(e => e.oninput = () => { const u = S.units[e.dataset.u]; (e.dataset.l != null ? u.lessons[e.dataset.l] : u)[e.dataset.f] = e.value; });
       $('#au').onclick = () => { S.units.push({ id: uid('u'), title: `หน่วยที่ ${S.units.length + 1} `, hours: '', lessons: [] }); draw(); };
       $$('[data-al]', m).forEach(b => b.onclick = () => { const u = S.units[b.dataset.al]; u.lessons.push({ id: uid('l'), title: `บทที่ ${u.lessons.length + 1} `, objective: '', content: '', pre: [], post: [], exercise: [], workMax: 0 }); draw(); });
@@ -339,9 +341,9 @@ const V = {
 
   /* ===== 9 กิจกรรมเสริม ===== */
   async extra(m, arg) {
-    const acts = D.activities;
+    const acts = [...D.activities];
     if (arg) {
-      const A = arg === 'new' ? { id: uid('act'), title: '', grade: '', content: '', videoUrl: '', gameUrl: '', quiz: [] } : acts.find(a => a.id === arg);
+      const A = arg === 'new' ? { id: uid('act'), teacherId: isAdmin() ? '' : USER.id, title: '', grade: '', content: '', videoUrl: '', gameUrl: '', quiz: [] } : acts.find(a => a.id === arg);
       m.innerHTML = title(arg === 'new' ? '🎯 เพิ่มกิจกรรมเสริม' : '🎯 แก้ไขกิจกรรม', '<button class="btn g s" onclick="go(\'extra\')">← กลับ</button>') + `<div class="card">
         <div class="row"><div style="flex:3"><label>ชื่อกิจกรรม</label><input type="text" id="at" value="${esc(A.title)}"></div><div><label>สำหรับชั้น (เว้นว่าง = ทุกชั้น)</label><input type="text" id="ag" value="${esc(A.grade || '')}" list="gl2"><datalist id="gl2">${gradesOf(D.students).map(g => `<option>${esc(g)}</option>`).join('')}</datalist></div></div>
         <label>เนื้อหา / ความรู้</label><textarea id="ac" class="zh" style="min-height:160px">${esc(A.content)}</textarea>
@@ -352,6 +354,7 @@ const V = {
       if ($('#adl')) $('#adl').onclick = async () => { if (confirm('ลบกิจกรรมนี้?')) { await DB.remove('activities', A.id); go('extra'); } };
       return;
     }
+    if (!isAdmin()) acts.splice(0, acts.length, ...acts.filter(a => !a.teacherId || a.teacherId === USER.id));
     const st = cls(SUB); const ac = acts.filter(a => !a.grade || a.grade === SUB.grade);
     m.innerHTML = title('🎯 กิจกรรมส่งเสริมการเรียนรู้นอกบทเรียน', '<button class="btn s" onclick="go(\'extra\',\'new\')">+ เพิ่มกิจกรรม</button>') + `
       <div class="card"><h2>กิจกรรมทั้งหมด</h2><div class="grid g3">${acts.map(a => `<div class="tile" onclick="go('extra','${a.id}')"><h4>${esc(a.title)}</h4><p>${a.grade ? 'ชั้น ' + esc(a.grade) : 'ทุกชั้น'} · ${(a.quiz || []).length} ข้อ · ทำแล้ว ${D.actResults.filter(r => r.actId === a.id).length} คน</p></div>`).join('') || '<p class="muted">ยังไม่มีกิจกรรม</p>'}</div></div>

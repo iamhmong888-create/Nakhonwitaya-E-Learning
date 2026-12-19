@@ -82,7 +82,7 @@ async function go(p, arg) {
   const m = $('#main'); m.innerHTML = ''; window.scrollTo(0, 0);
   await VIEWS[p](m, arg);
 }
-const mySubjects = () => D.subjects.filter(s => s.grade === ME.grade);
+const mySubjects = () => { const all = D.subjects.filter(s => s.grade === ME.grade); const cur = all.filter(s => String(s.year) === String(D.settings.year)); return cur.length ? cur : all; };
 const myRes = lid => D.results.find(r => r.id === ME.id + '_' + lid) || { id: ME.id + '_' + lid, studentId: ME.id, lessonId: lid };
 
 const VIEWS = {
