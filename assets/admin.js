@@ -26,14 +26,37 @@ const NAV_FLAT = NAV.flatMap(g => g[1]);
   sessionStorage.getItem('cp_admin') === '1' ? shell() : loginView();
 })();
 
+/* แปลงตัวอักษรที่พิมพ์ขณะแป้นเป็นภาษาไทย (เกษมณี) และเลขไทย ให้เป็นแป้นภาษาอังกฤษ */
+const TH_KEYS = { 'ๅ': '1', '/': '2', '-': '3', 'ภ': '4', 'ถ': '5', 'ุ': '6', 'ึ': '7', 'ค': '8', 'ต': '9', 'จ': '0', 'ข': '-', 'ช': '=',
+  'ๆ': 'q', 'ไ': 'w', 'ำ': 'e', 'พ': 'r', 'ะ': 't', 'ั': 'y', 'ี': 'u', 'ร': 'i', 'น': 'o', 'ย': 'p', 'บ': '[', 'ล': ']',
+  'ฟ': 'a', 'ห': 's', 'ก': 'd', 'ด': 'f', 'เ': 'g', '้': 'h', '่': 'j', 'า': 'k', 'ส': 'l', 'ว': ';', 'ง': "'",
+  'ผ': 'z', 'ป': 'x', 'แ': 'c', 'อ': 'v', 'ิ': 'b', 'ื': 'n', 'ท': 'm', 'ม': ',', 'ใ': '.', 'ฝ': '/' };
+const pinNorm = v => [...String(v ?? '').trim()].map(c => '๐๑๒๓๔๕๖๗๘๙'.includes(c) ? String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)) : (TH_KEYS[c] ?? c)).join('');
+
+const EYE_OPEN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 function loginView() {
   $('#app').innerHTML = `<div class="login"><div class="card"><div class="hero-ic"><img src="assets/logo.png" alt="ตราโรงเรียนนครวิทยาคม"></div>
     <h2 class="center" style="margin:0 0 6px;color:var(--or-dd)">เข้าสู่ระบบผู้สอน</h2>
-    <label>รหัสผ่านผู้สอน</label><input type="password" id="pin" placeholder="••••">
+    <label for="pin">รหัสผ่านผู้สอน</label>
+    <div class="pwbox"><input type="text" id="pin" class="pin-hide" placeholder="คลิกที่นี่แล้วพิมพ์รหัสผ่าน" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button id="eye" type="button" class="eye" title="แสดงรหัสผ่าน" aria-label="แสดงรหัสผ่าน">${EYE_OPEN}</button></div>
     <div class="btns"><button class="btn" id="go" style="width:100%;justify-content:center">เข้าสู่ระบบ</button></div>
+    <div id="pinMsg"></div>
     ${window.ADMIN_PIN === '1234' ? '<div class="note small">รหัสเริ่มต้นคือ 1234 — เปลี่ยนได้ในไฟล์ config.js</div>' : ''}</div></div>`;
-  const ok = () => { if ($('#pin').value === String(window.ADMIN_PIN)) { sessionStorage.setItem('cp_admin', '1'); shell(); } else toast('รหัสไม่ถูกต้อง'); };
-  $('#go').onclick = ok; $('#pin').onkeydown = e => e.key === 'Enter' && ok();
+  const ok = () => {
+    const v = $('#pin').value;
+    if (v === String(window.ADMIN_PIN) || pinNorm(v) === pinNorm(window.ADMIN_PIN)) {
+      try { sessionStorage.setItem('cp_admin', '1'); } catch (e) { }
+      shell();
+    } else {
+      $('#pinMsg').innerHTML = '<div class="note small" style="border-color:var(--bad)">รหัสไม่ถูกต้อง — กดรูปตาในช่องเพื่อดูสิ่งที่พิมพ์ และตรวจสอบรหัสในไฟล์ config.js</div>';
+      $('#pin').select();
+    }
+  };
+  $('#eye').onclick = () => { const i = $('#pin'), b = $('#eye'); const show = i.classList.toggle('pin-hide') === false;
+    b.innerHTML = show ? EYE_OFF : EYE_OPEN; b.title = b.ariaLabel = show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'; i.focus(); };
+  setTimeout(() => $('#pin') && $('#pin').focus(), 100);
+  $('#go').onclick = ok; $('#pin').onkeydown = e => { if (e.key === 'Enter') ok(); };
 }
 
 function shell() {
